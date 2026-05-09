@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chess AI - Game</title>
+    
+    <link rel="stylesheet" href="{{ url_for('static', filename='chessboard-1.0.0.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <script src="{{ url_for('static', filename='jquery.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='chess.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='chessboard-1.0.0.min.js') }}"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+</head>
+<body>
+
+    <!-- Win / Game Over Modal -->
+    <div id="game-over-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-content glass-panel">
+            <h2 id="modal-title" class="glow-text">🎉 You Won!</h2>
+            <p id="modal-subtitle">by Checkmate</p>
+            <div class="modal-buttons">
+                <button class="btn-primary" style="padding: 12px 24px; font-size: 1.1rem; width: auto;" onclick="restartGame()">Play Again</button>
+                <button class="btn-secondary" style="padding: 12px 24px; font-size: 1.1rem;" onclick="window.location.href='/'">Home</button>
+            </div>
+        </div>
+    </div>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chess AI - Game</title>
+    
+    <link rel="stylesheet" href="{{ url_for('static', filename='chessboard-1.0.0.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <script src="{{ url_for('static', filename='jquery.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='chess.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='chessboard-1.0.0.min.js') }}"></script>
+</head>
+<body>
+
+    <div class="top-bar">
+        <h2>Chess AI</h2>
+        <div id="status-text" class="top-status">Game Starting...</div>
+        <button class="btn-secondary" onclick="window.location.href='/'">Back to Home</button>
+    </div>
+
+    <div class="game-wrapper">
+        <div class="game-layout glass-panel">
+            
+            <div class="board-section">
+                <div class="board-container">
+                    <div id="board"></div>
+                </div>
+            </div>
+
+            <div class="sidebar">
+                
+                <div class="panel-box">
+                    <h3 style="display: flex; justify-content: space-between; align-items: center;">
+                        Game Status
+                        <button class="btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;" onclick="restartGame()">Restart Game</button>
+                    </h3>
+                    <div style="margin-top: 15px; font-size: 1.1rem; color: var(--text-main);">
+                        <span>You: <b style="text-transform: capitalize; color: var(--accent);">{{ color }}</b></span>
+                        <span style="margin-left: 20px;">AI: <b style="text-transform: capitalize;">{% if color == 'white' %}Black{% else %}White{% endif %}</b></span>
+                    </div>
+                </div>
+
+                <div class="panel-box" style="flex-grow: 1;">
+                    <h3>Move History</h3>
+                    <div class="move-list-wrapper">
+                        <div class="move-history-headers">
+                            <div>#</div>
+                            <div>White</div>
+                            <div>Black</div>
+                        </div>
+                        <div class="move-history-container" id="move-history">
+                            <!-- Moves appended dynamically via JS -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        /* ===============================
+           State & Variables
+        ================================ */
+        let board = null;
+        let game = new Chess();
+        let playerColor = "{{ color }}";
+
+        let isGameOver = false;
+        let isProcessingMove = false; // Async safety flag
+
+        function endGame(message) {
+            isGameOver = true;
+            document.getElementById("status-text").innerText = message;
+            document.getElementById("status-text").style.color = "#ff4d4d";
+        }
+
+        /* ===============================
+           Move History
+        ================================ */
+        let moveCount = 1;
+        let currentMoveDiv = null;
+
+        function updateMoveHistory(moveStr, colorStr) {
+            const historyContainer = document.getElementById("move-history");
+            
+            // Clear previous highlight
+            const oldLatest = document.querySelectorAll('.move-latest');
+            oldLatest.forEach(el => el.classList.remove('move-latest'));
+            
+            if (colorStr === 'w') {
+                const row = document.createElement("div");
+                row.className = "move-row";
+                
+                const num = document.createElement("div");
+                num.className = "move-num";
+                num.innerText = moveCount + ".";
+                
+                const wMove = document.createElement("div");
+                wMove.className = "move-white move-latest";
+                wMove.innerText = "♔ " + moveStr;
+                
+                const bMove = document.createElement("div");
+                bMove.className = "move-black";
+                
+                row.appendChild(num);
+                row.appendChild(wMove);
+                row.appendChild(bMove);
+                historyContainer.appendChild(row);
+                currentMoveDiv = bMove;
+            } else {
+                if (currentMoveDiv) {
+                    currentMoveDiv.innerText = "♚ " + moveStr;
+                    currentMoveDiv.classList.add("move-latest");
+                    moveCount++;
+                    currentMoveDiv = null;
+                } else {
+                    const row = document.createElement("div");
+                    row.className = "move-row";
+                    
+                    const num = document.createElement("div");
+                    num.className = "move-num";
+                    num.innerText = moveCount + ".";
+                    
+                    const wMove = document.createElement("div");
+                    wMove.className = "move-white";
+                    wMove.innerText = "...";
+                    
+                    const bMove = document.createElement("div");
+                    bMove.className = "move-black move-latest";
+                    bMove.innerText = "♚ " + moveStr;
+                    
+                    row.appendChild(num);
+                    row.appendChild(wMove);
+                    row.appendChild(bMove);
+                    historyContainer.appendChild(row);
+                    moveCount++;
+                }
+            }
+            // Smooth scroll to keep latest visible effortlessly
+            historyContainer.scrollTo({
+                top: historyContainer.scrollHeight,
+                behavior: 'smooth'
+            });
+        }
+
+        function playVictorySound() {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const playNote = (freq, startTime, duration) => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.type = 'triangle';
+                    osc.frequency.value = freq;
+                    gain.gain.setValueAtTime(0, startTime);
+                    gain.gain.linearRampToValueAtTime(0.2, startTime + duration * 0.2);
+                    gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+                    osc.start(startTime);
+                    osc.stop(startTime + duration);
+                };
+                const now = ctx.currentTime;
+                playNote(523.25, now, 0.4); 
+                playNote(659.25, now + 0.15, 0.4); 
+                playNote(783.99, now + 0.3, 0.4); 
+                playNote(1046.50, now + 0.45, 1.2); 
+            } catch(e) {}
+        }
+
+        function showGameOverModal(title, subtitle, color) {
+            setTimeout(() => {
+                const modal = document.getElementById("game-over-modal");
+                const mTitle = document.getElementById("modal-title");
+                mTitle.innerText = title;
+                mTitle.style.textShadow = `0 0 15px ${color}, 0 0 30px ${color}`;
+                document.getElementById("modal-subtitle").innerText = subtitle;
+                modal.style.display = "flex";
+
+                if (title.includes("Won") && !title.includes("AI")) {
+                    playVictorySound();
+                    if (typeof confetti === 'function') {
+                        var end = Date.now() + 3500;
+                        (function frame() {
+                            confetti({ particleCount: 5, angle: 60, spread: 55, origin: { x: 0 }, colors: ['#00c853', '#ffffff', '#a78bfa'] });
+                            confetti({ particleCount: 5, angle: 120, spread: 55, origin: { x: 1 }, colors: ['#00c853', '#ffffff', '#a78bfa'] });
+                            if (Date.now() < end) requestAnimationFrame(frame);
+                        }());
+                    }
+                }
+            }, 600);
+        }
+
+        function checkGameStatus(){
+            if (isGameOver) return;
+
+            const statusEl = document.getElementById("status-text");
+            if (game.in_checkmate()) {
+                let isPlayerWin = (game.turn() !== playerColor[0]);
+                let winner = isPlayerWin ? "You" : "AI";
+                endGame(`🏆 ${winner} wins by Checkmate`);
+                showGameOverModal(isPlayerWin ? "🎉 You Won!" : "💀 AI Won!", "by Checkmate", isPlayerWin ? "var(--accent)" : "#ff4d4d");
+                
+                // Highlight the defeated King piece
+                let losingColor = game.turn();
+                let kingPieceStr = losingColor + 'K';
+                document.querySelectorAll(`img[data-piece="${kingPieceStr}"]`).forEach(img => {
+                    let sqEl = img.parentElement;
+                    if (sqEl) {
+                        sqEl.style.boxShadow = 'inset 0 0 25px 5px rgba(255, 77, 77, 0.9)';
+                        sqEl.style.backgroundColor = 'rgba(255, 77, 77, 0.5)';
+                        sqEl.style.borderRadius = '4px';
+                    }
+                });
+            } else if(game.in_stalemate()){
+                endGame("Game Drawn (Stalemate)");
+                showGameOverModal("🤝 Draw", "Stalemate", "#a78bfa");
+            } else if(game.in_draw()){
+                endGame("Game Drawn");
+                showGameOverModal("🤝 Draw", "Insufficient Material or 50-Move Rule", "#a78bfa");
+            } else if (game.turn() === playerColor[0]) {
+                statusEl.innerText = "Your Turn";
+                statusEl.style.color = "var(--accent)";
+            } else {
+                statusEl.innerText = "AI is thinking...";
+                statusEl.style.color = "#a78bfa"; 
+            }
+        }
+
+        /* ===============================
+           Player Interaction & Async Processing
+        ================================ */
+        const delay = ms => new Promise(res => setTimeout(res, ms));
+
+        function playSound(type) {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const play = (freq, typeStr, dur, vol, slide) => {
+                    let o = ctx.createOscillator(), g = ctx.createGain();
+                    o.type = typeStr; o.frequency.value = freq;
+                    o.connect(g); g.connect(ctx.destination);
+                    g.gain.setValueAtTime(vol, ctx.currentTime);
+                    g.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + dur);
+                    if (slide) o.frequency.exponentialRampToValueAtTime(slide, ctx.currentTime + dur);
+                    o.start(); o.stop(ctx.currentTime + dur);
+                };
+                if(type==='move') play(300, 'sine', 0.1, 0.3);
+                if(type==='capture') { play(600, 'triangle', 0.15, 0.4, 200); play(150, 'square', 0.15, 0.3); }
+                if(type==='check') play(800, 'square', 0.3, 0.2, 400); 
+            } catch(e) {}
+        }
+
+        async function processPlayerMove(move) {
+            isProcessingMove = true;
+            updateMoveHistory(move.san, move.color);
+            checkGameStatus();
+
+            if (game.in_check()) playSound('check');
+            else if (move.captured) playSound('capture');
+            else playSound('move');
+
+            let moveString = move.from + move.to;
+            if (move.promotion) moveString += move.promotion;
+            
+            console.log("Move sent to backend:", moveString);
+
+            try {
+                const response = await fetch("/move", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ move: moveString })
+                });
+                
+                const data = await response.json();
+                console.log("Response received from backend:", data);
+
+                if (data.error) {
+                    console.error("Illegal move flagged by server:", data.error);
+                    alert("Invalid move detected by the server!");
+                    game.undo();
+                    board.position(game.fen());
+                    checkGameStatus();
+                    return;
+                }
+                
+                if (data.ai_move) {
+                    await delay(800); // Artificial delay logic
+                    let ai_m = game.move({
+                        from: data.ai_move.substring(0, 2),
+                        to: data.ai_move.substring(2, 4),
+                        promotion: 'q'
+                    });
+                    
+                    if (ai_m) {
+                        if (game.in_check()) playSound('check');
+                        else if (ai_m.captured) playSound('capture');
+                        else playSound('move');
+
+                        updateMoveHistory(ai_m.san, ai_m.color);
+                        board.position(game.fen());
+                        checkGameStatus();
+                    } else {
+                        console.error("AI tried an illegal move locally:", data.ai_move);
+                    }
+                }
+            } catch (err) {
+                console.error("Critical API fetch error:", err);
+            } finally {
+                isProcessingMove = false;
+            }
+        }
+
+        // ===================================
+        // Board Click-to-Move Logic
+        // ===================================
+        let selectedSquare = null;
+
+        function removeHighlights() {
+            document.querySelectorAll('.square-55d63').forEach(el => {
+                el.style.boxShadow = '';
+                let d = el.querySelector('.legal-move-dot'); if(d) d.remove();
+                let b = el.querySelector('.legal-capture-border'); if(b) b.remove();
+            });
+        }
+
+        function highlightLegalMoves(sq) {
+            removeHighlights();
+            let moves = game.moves({ square: sq, verbose: true });
+            if (moves.length === 0) return;
+
+            let elSq = document.querySelector(`.square-${sq}`);
+            if (elSq) elSq.style.boxShadow = 'inset 0 0 0 4px rgba(0, 200, 83, 0.7)';
+            
+            moves.forEach(m => {
+                let tgt = document.querySelector(`.square-${m.to}`);
+                if (!tgt) return;
+                if (m.captured) {
+                    if(!tgt.querySelector('.legal-capture-border')) tgt.innerHTML += '<div class="legal-capture-border"></div>';
+                } else {
+                    if(!tgt.querySelector('.legal-move-dot')) tgt.innerHTML += '<div class="legal-move-dot"></div>';
+                }
+            });
+        }
+
+        document.getElementById("board").addEventListener('click', function(e) {
+            if (isGameOver || isProcessingMove) return;
+            if (game.turn() !== playerColor[0]) return;
+
+            let squareEl = e.target.closest('.square-55d63');
+            if (!squareEl) return;
+
+            // Extract square identifier (e.g. "e2")
+            let sq = squareEl.getAttribute("data-square");
+            if (!sq) {
+                for (let className of squareEl.classList) {
+                    if (className.startsWith('square-') && className.length === 9) {
+                        sq = className.split('-')[1];
+                        break;
+                    }
+                }
+            }
+            if (!sq) return;
+
+            // Click Interaction Tree
+            if (selectedSquare) {
+                if (selectedSquare === sq) {
+                    selectedSquare = null; // Toggle off
+                    removeHighlights();
+                    return;
+                }
+
+                let move = game.move({
+                    from: selectedSquare,
+                    to: sq,
+                    promotion: 'q'
+                });
+
+                if (move) {
+                    selectedSquare = null;
+                    removeHighlights();
+                    board.position(game.fen());
+                    processPlayerMove(move);
+                } else {
+                    // Clicked an invalid target, check if selecting a different piece
+                    let piece = game.get(sq);
+                    if (piece && piece.color === playerColor[0]) {
+                        selectedSquare = sq;
+                        highlightLegalMoves(sq);
+                    } else {
+                        selectedSquare = null;
+                        removeHighlights();
+                    }
+                }
+            } else {
+                let piece = game.get(sq);
+                if (piece && piece.color === playerColor[0]) {
+                    selectedSquare = sq;
+                    highlightLegalMoves(sq);
+                }
+            }
+        });
+
+        // Retain drag functionality alongside clicks
+        function onDragStart(source, piece) {
+            if (game.game_over() || isGameOver || isProcessingMove) return false;
+            if ((playerColor === 'white' && piece.search(/^b/) !== -1) ||
+                (playerColor === 'black' && piece.search(/^w/) !== -1)) return false;
+            if (game.turn() !== playerColor[0]) return false;
+
+            highlightLegalMoves(source);
+        }
+
+        function onDrop(source, target) {
+            if (isGameOver || isProcessingMove) return 'snapback';
+
+            var move = game.move({
+                from: source,
+                to: target,
+                promotion: 'q'
+            });
+
+            if (move === null) return 'snapback';
+            
+            selectedSquare = null; // Clear clicks if dragging
+            removeHighlights();
+            processPlayerMove(move);
+        }
+
+        var config = {
+            draggable: true,
+            position: 'start',
+            pieceTheme: '/static/img/chesspieces/{piece}.png',
+            onDragStart: onDragStart,
+            onDrop: onDrop,
+            orientation: playerColor
+        };
+        board = Chessboard('board', config);
+
+        function restartGame() {
+            fetch("/reset", { method: "POST" })
+            .then(() => location.reload());
+        }
+
+        /* ===============================
+           Initialization
+        ================================ */
+        async function initializeBlackStart() {
+            isProcessingMove = true;
+            document.getElementById("status-text").innerText = "AI is thinking...";
+            document.getElementById("status-text").style.color = "#a78bfa";
+            
+            try {
+                const response = await fetch("/ai_start", { method: "POST" });
+                const data = await response.json();
+                
+                if (data.ai_move) {
+                    await delay(800);
+                    let ai_m = game.move({
+                        from: data.ai_move.substring(0, 2),
+                        to: data.ai_move.substring(2, 4),
+                        promotion: 'q'
+                    });
+                    updateMoveHistory(ai_m.san, ai_m.color);
+                    board.position(game.fen());
+                    checkGameStatus();
+                }
+            } catch (err) {
+                console.error("AI First turn failed:", err);
+            } finally {
+                isProcessingMove = false;
+            }
+        }
+
+        if (playerColor === 'black') {
+            initializeBlackStart();
+        } else {
+            checkGameStatus(); 
+        }
+    </script>
+</body>
+</html>

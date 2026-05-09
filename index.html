@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chess AI</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+
+    <div class="landing-container glass-panel">
+        <h1>Chess AI</h1>
+        <p class="subtitle">Play against an intelligent agent</p>
+        <p class="description">Experience next-generation chess gameplay powered by Deep Reinforcement Learning. Our AI continuously analyzes the board to deliver a challenging, human-like strategy.</p>
+        
+        <div class="color-selection">
+            <button class="color-btn" id="btn-white" onclick="selectColor('white')">
+                <div class="color-icon w-icon"></div>
+                Play as White
+            </button>
+            <button class="color-btn" id="btn-black" onclick="selectColor('black')">
+                <div class="color-icon b-icon"></div>
+                Play as Black
+            </button>
+        </div>
+
+        <button class="btn-primary" id="start-btn" onclick="startGame()" disabled>Start Game</button>
+    </div>
+
+    <script>
+        let selectedColor = null;
+
+        function selectColor(color) {
+            selectedColor = color;
+            document.getElementById('btn-white').classList.remove('selected');
+            document.getElementById('btn-black').classList.remove('selected');
+            
+            document.getElementById(`btn-${color}`).classList.add('selected');
+            document.getElementById('start-btn').disabled = false;
+        }
+
+        function startGame() {
+            if (selectedColor) {
+                // Change button text to show loading state
+                const btn = document.getElementById('start-btn');
+                btn.innerHTML = 'Starting...';
+                btn.disabled = true;
+
+                // Reset backend board state when starting a new game
+                fetch("/reset", { method: "POST" })
+                .then(() => {
+                    window.location.href = `/game?color=${selectedColor}`;
+                })
+                .catch(err => {
+                    console.error("Failed to reset board", err);
+                    window.location.href = `/game?color=${selectedColor}`;
+                });
+            }
+        }
+    </script>
+</body>
+</html>
